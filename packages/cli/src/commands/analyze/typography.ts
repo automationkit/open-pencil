@@ -1,139 +1,95 @@
 import { defineCommand } from 'citty'
 
-import { loadDocument } from '../../headless'
-import { bold, fmtHistogram, fmtSummary } from '../../format'
-import type { SceneGraph } from '@open-pencil/core'
+import type { AnalyzeTypographyResult } from '@open-pencil/core/tools'
+import { standardStyleName } from '@open-pencil/scene-graph/font-style'
 
-interface TypographyStyle {
-  family: string
-  size: number
-  weight: number
-  lineHeight: string
-  count: number
+import { pageOptions } from '#cli/app/target'
+import { bold, fmtHistogram, fmtSummary, printError } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
+
+const GROUPS = ['family', 'size', 'weight'] as const
+type Group = (typeof GROUPS)[number]
+
+const GROUP_TITLES: Record<Group, string> = {
+  family: 'Font families',
+  size: 'Font sizes',
+  weight: 'Font weights'
 }
 
-function collectTypography(graph: SceneGraph): { styles: TypographyStyle[]; totalTextNodes: number } {
-  const styleMap = new Map<string, TypographyStyle>()
-  let totalTextNodes = 0
-
-  for (const node of graph.getAllNodes()) {
-    if (node.type !== 'TEXT') continue
-    totalTextNodes++
-
-    const lh = node.lineHeight === null ? 'auto' : `${node.lineHeight}px`
-    const key = `${node.fontFamily}|${node.fontSize}|${node.fontWeight}|${lh}`
-
-    const existing = styleMap.get(key)
-    if (existing) {
-      existing.count++
-    } else {
-      styleMap.set(key, {
-        family: node.fontFamily,
-        size: node.fontSize,
-        weight: node.fontWeight,
-        lineHeight: lh,
-        count: 1
-      })
-    }
+function groupOption(value: string | undefined): Group | undefined {
+  if (value === undefined) return undefined
+  const group = GROUPS.find((candidate) => candidate === value)
+  if (!group) {
+    printError(`--group-by must be one of: ${GROUPS.join(', ')}`)
+    process.exit(1)
   }
-
-  return { styles: [...styleMap.values()], totalTextNodes }
+  return group
 }
 
-function weightName(w: number): string {
-  if (w <= 100) return 'Thin'
-  if (w <= 200) return 'ExtraLight'
-  if (w <= 300) return 'Light'
-  if (w <= 400) return 'Regular'
-  if (w <= 500) return 'Medium'
-  if (w <= 600) return 'SemiBold'
-  if (w <= 700) return 'Bold'
-  if (w <= 800) return 'ExtraBold'
-  return 'Black'
+/** The bars to print: each style, or each family, size, or weight the tool grouped by. */
+function histogram(data: AnalyzeTypographyResult): { label: string; value: number }[] {
+  if ('styles' in data) {
+    return data.styles.map((s) => {
+      const lh = s.lineHeight !== 'auto' ? ` / ${s.lineHeight}` : ''
+      return {
+        label: `${s.family} ${s.size}px ${standardStyleName(s.weight)}${lh}`,
+        value: s.count
+      }
+    })
+  }
+  return data.groups.map((group) => {
+    if ('family' in group) return { label: group.family, value: group.count }
+    if ('size' in group) return { label: `${group.size}px`, value: group.count }
+    return { label: `${group.weight} ${standardStyleName(group.weight)}`, value: group.count }
+  })
 }
 
 export default defineCommand({
-  meta: { description: 'Analyze typography usage' },
+  meta: { name: 'typography', description: 'Analyze typography usage' },
   args: {
-    file: { type: 'positional', description: '.fig file path', required: true },
+    file: {
+      type: 'positional',
+      description: '.fig file path (omit to connect to running app)',
+      required: false
+    },
     'group-by': {
       type: 'string',
       description: 'Group by: family, size, weight (default: show all styles)'
     },
     limit: { type: 'string', description: 'Max styles to show', default: '30' },
+    ...pageOptions('current page'),
     json: { type: 'boolean', description: 'Output as JSON' }
   },
   async run({ args }) {
-    const graph = await loadDocument(args.file)
-    const limit = Number(args.limit)
-    const groupBy = args['group-by']
-    const { styles, totalTextNodes } = collectTypography(graph)
+    const groupBy = groupOption(args['group-by'])
+    const data = await loadToolResult<AnalyzeTypographyResult>(
+      args.file,
+      'analyze_typography',
+      { limit: Number(args.limit), group_by: groupBy },
+      args
+    )
 
     if (args.json) {
-      console.log(JSON.stringify({ styles, totalTextNodes }, null, 2))
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
-    if (styles.length === 0) {
+    if (data.totalTextNodes === 0) {
       console.log('No text nodes found.')
       return
     }
 
-    const sorted = styles.sort((a, b) => b.count - a.count)
-
     console.log('')
-
-    if (groupBy === 'family') {
-      const byFamily = new Map<string, number>()
-      for (const s of sorted) byFamily.set(s.family, (byFamily.get(s.family) ?? 0) + s.count)
-      console.log(bold('  Font families'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...byFamily.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .map(([family, count]) => ({ label: family, value: count }))
-        )
-      )
-    } else if (groupBy === 'size') {
-      const bySize = new Map<number, number>()
-      for (const s of sorted) bySize.set(s.size, (bySize.get(s.size) ?? 0) + s.count)
-      console.log(bold('  Font sizes'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...bySize.entries()]
-            .sort((a, b) => a[0] - b[0])
-            .map(([size, count]) => ({ label: `${size}px`, value: count }))
-        )
-      )
-    } else if (groupBy === 'weight') {
-      const byWeight = new Map<number, number>()
-      for (const s of sorted) byWeight.set(s.weight, (byWeight.get(s.weight) ?? 0) + s.count)
-      console.log(bold('  Font weights'))
-      console.log('')
-      console.log(
-        fmtHistogram(
-          [...byWeight.entries()]
-            .sort((a, b) => b[1] - a[1])
-            .map(([weight, count]) => ({ label: `${weight} ${weightName(weight)}`, value: count }))
-        )
-      )
-    } else {
-      console.log(bold('  Typography styles'))
-      console.log('')
-      const items = sorted.slice(0, limit).map((s) => {
-        const lh = s.lineHeight !== 'auto' ? ` / ${s.lineHeight}` : ''
-        return {
-          label: `${s.family} ${s.size}px ${weightName(s.weight)}${lh}`,
-          value: s.count
-        }
+    console.log(bold(`  ${groupBy ? GROUP_TITLES[groupBy] : 'Typography styles'}`))
+    console.log('')
+    console.log(fmtHistogram(histogram(data)))
+    console.log('')
+    console.log(
+      fmtSummary({
+        ...('uniqueStyles' in data ? { 'unique styles': data.uniqueStyles } : {}),
+        'text nodes': data.totalTextNodes
       })
-      console.log(fmtHistogram(items))
-    }
-
-    console.log('')
-    console.log(fmtSummary({ 'unique styles': styles.length }) + ` from ${totalTextNodes} text nodes`)
+    )
     console.log('')
   }
 })

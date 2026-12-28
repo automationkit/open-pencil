@@ -1,49 +1,30 @@
 import { defineCommand } from 'citty'
 
-import { loadDocument } from '../headless'
-import { bold, fmtList, entity, formatType } from '../format'
+import type { ListPagesResult } from '@open-pencil/core/tools'
+
+import { documentArgs } from '#cli/app/target'
+import { bold, fmtList, entity } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
 
 export default defineCommand({
-  meta: { description: 'List pages in a .fig file' },
-  args: {
-    file: { type: 'positional', description: '.fig file path', required: true },
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
+  meta: { name: 'pages', description: 'List pages in a document' },
+  args: documentArgs,
   async run({ args }) {
-    const graph = await loadDocument(args.file)
-    const pages = graph.getPages()
-
-    const countNodes = (pageId: string): number => {
-      let count = 0
-      const walk = (id: string) => {
-        count++
-        const n = graph.getNode(id)
-        if (n) for (const cid of n.childIds) walk(cid)
-      }
-      const page = graph.getNode(pageId)
-      if (page) for (const cid of page.childIds) walk(cid)
-      return count
-    }
+    const data = await loadToolResult<ListPagesResult>(args.file, 'list_pages', {}, args)
 
     if (args.json) {
-      console.log(
-        JSON.stringify(
-          pages.map((p) => ({ id: p.id, name: p.name, nodes: countNodes(p.id) })),
-          null,
-          2
-        )
-      )
+      console.log(JSON.stringify(data, null, 2))
       return
     }
 
+    const { pages } = data
     console.log('')
     console.log(bold(`  ${pages.length} page${pages.length !== 1 ? 's' : ''}`))
     console.log('')
     console.log(
       fmtList(
         pages.map((page) => ({
-          header: entity(formatType(page.type), page.name, page.id),
-          details: { nodes: countNodes(page.id) }
+          header: entity('page', page.name, page.id)
         })),
         { compact: true }
       )

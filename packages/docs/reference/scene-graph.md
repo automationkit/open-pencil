@@ -1,8 +1,13 @@
+---
+title: Scene Graph
+description: Technical reference for OpenPencil's flat scene graph, node lookup, tree relationships, mutations, events, and traversal APIs.
+---
+
 # Scene Graph
 
 ## In-Memory Representation
 
-Nodes live in a flat `Map<string, Node>` keyed by GUID string. The tree structure is maintained via `parentIndex` references. This gives O(1) lookup by ID and efficient traversal.
+Nodes live in a flat `Map<string, Node>` keyed by `GUID` string. The tree structure is maintained via `parentIndex` references. This gives O(1) lookup by ID and efficient traversal.
 
 ```typescript
 interface SceneGraph {
@@ -31,11 +36,11 @@ interface SceneGraph {
 
 ## Pages
 
-Documents support multiple pages (CANVAS nodes as direct children of the DOCUMENT root). Each page has its own child tree and independent viewport state (panX, panY, zoom, pageColor). The editor tracks `currentPageId` and renders only the active page's children.
+Documents support multiple pages (`CANVAS` nodes as direct children of the `DOCUMENT` root). Each page has its own child tree and independent viewport state (panX, panY, zoom, pageColor). The editor tracks `currentPageId` and renders only the active page's children.
 
 ## Sections
 
-SECTION nodes are top-level organizational containers (direct children of CANVAS only). They cannot nest inside frames or groups. Creating a section auto-adopts overlapping siblings. Sections display a title pill with luminance-adaptive text color.
+`SECTION` nodes are top-level organizational containers (direct children of `CANVAS` only). They cannot nest inside frames or groups. Creating a section auto-adopts overlapping siblings. Sections display a title pill with luminance-adaptive text color.
 
 ## Hover State
 
@@ -56,19 +61,19 @@ Before applying any change, affected fields are snapshotted. The snapshot become
 
 **Batching** — operations like drag-to-move produce hundreds of position changes per second. These are debounced into a single undo entry. `beginBatch`/`commitBatch` wraps multi-step operations.
 
-## Layout Engine (Yoga)
+## Layout Engine (Taffy)
 
-Figma's auto-layout properties map to Yoga flexbox:
+Figma's auto-layout properties map to CSS flexbox styles that Taffy lays out:
 
-| Figma Property | Yoga Equivalent |
+| Figma Property | CSS Style |
 |---|---|
 | `stackMode: HORIZONTAL` | `flexDirection: row` |
 | `stackMode: VERTICAL` | `flexDirection: column` |
-| `stackSpacing` | `gap` |
+| `stackSpacing` | `columnGap` or `rowGap` along the main axis |
 | `stackPadding` | `padding` |
 | `stackJustify: MIN/CENTER/MAX/SPACE_BETWEEN` | `justifyContent` |
 | `stackCounterAlign` | `alignItems` |
-| `stackPrimarySizing: FIXED/HUG/FILL` | width/height + flex-grow |
+| `stackPrimarySizing: FIXED/HUG/FILL` | `width`/`height`, auto, or `flexGrow` |
 | `stackChildPrimaryGrow` | `flexGrow` |
 | `stackChildAlignSelf` | `alignSelf` |
 | `stackPositioning: ABSOLUTE` | `position: absolute` |
@@ -86,11 +91,11 @@ For marquee selection, `getNodesInRect` returns all nodes whose bounds intersect
 
 ## Extended Fill Types
 
-Fills support six types: SOLID, GRADIENT_LINEAR, GRADIENT_RADIAL, GRADIENT_ANGULAR, GRADIENT_DIAMOND, and IMAGE. Gradient fills carry `gradientStops` (color + position pairs) and a `gradientTransform` (2×3 matrix). Image fills reference blob data via `imageHash` with scale modes (FILL, FIT, CROP, TILE).
+Fills support six types: `SOLID`, `GRADIENT_LINEAR`, `GRADIENT_RADIAL`, `GRADIENT_ANGULAR`, `GRADIENT_DIAMOND`, and `IMAGE`. Gradient fills carry `gradientStops` (color + position pairs) and a `gradientTransform` (2×3 matrix). Image fills reference blob data via `imageHash` with scale modes (`FILL`, `FIT`, `CROP`, `TILE`).
 
 ## Extended Stroke Properties
 
-Strokes support `cap` (NONE, ROUND, SQUARE, ARROW_LINES, ARROW_EQUILATERAL), `join` (MITER, BEVEL, ROUND), and `dashPattern` (array of dash/gap lengths) in addition to the base color, weight, opacity, visible, and align properties.
+Strokes support `cap` (`NONE`, `ROUND`, `SQUARE`, `ARROW_LINES`, `ARROW_EQUILATERAL`), `join` (`MITER`, `BEVEL`, `ROUND`), and `dashPattern` (array of dash/gap lengths) in addition to the base `color`, `weight`, `opacity`, `visible`, and `align` properties.
 
 ## Coordinate System
 

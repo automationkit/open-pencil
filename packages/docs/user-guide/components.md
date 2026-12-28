@@ -1,86 +1,117 @@
 ---
+pageClass: guide
 title: Components
-description: Creating reusable components, instances, component sets, overrides, and live sync in OpenPencil.
+description: Make reusable components, place instances, add variants and properties, and turn components into working controls.
 ---
 
 # Components
 
-Components are reusable design elements. Edit the main component and all its instances update automatically.
-## Creating a Component
+A component is a piece of design you use again and again, such as a button or a card. Its copies are called instances. Change the component, and every instance changes with it.
 
-Select a frame or group and press **⌥ ⌘ K** (Ctrl + Alt + K). The node converts to a COMPONENT type in place.
+<GuideLegend>
 
-If you select multiple nodes, they're wrapped in a new component positioned at their bounding box.
+<GuideImage name="components/overview" alt="A Button component with two variants in a dashed box, and a Publish instance beside it" />
 
-Components display a purple label with a diamond icon above them.
+1. A **component set** holds the variants of one component. It has a dashed purple border.
+2. Each **variant** is a component of its own. Its name, such as **Variant=Primary**, shows above it.
+3. An **instance** is a copy you place in your design. It keeps its own text, here **Publish**.
 
-## Component Sets
+</GuideLegend>
 
-Select two or more components and press **⇧ ⌘ K** (Shift + Ctrl + K) to combine them into a component set — a container with a dashed purple border and 40 px padding around its children. Component sets are useful for grouping variants (e.g., button states).
+## Create a Component
 
-## Creating Instances
+1. Select a frame, or the layers you want to reuse.
+2. Press <Keys mac="⌥ ⌘ K" other="Ctrl Alt K" />.
 
-Right-click a component and select **Create instance** from the context menu. The instance appears 40 px to the right of the source component, visually identical.
+A frame or group becomes the component. Other layers are wrapped in a new component around them. Components show their name in purple above them on the canvas.
 
-Instance creation is available only through the context menu — there's no toolbar button.
+## Place an Instance
 
-## Detaching an Instance
+Open **Assets** at the top of the left panel. It lists the components in your file, by page, and in the libraries you turned on.
 
-Select an instance and press **⌥ ⌘ B** (Ctrl + Alt + B) to detach it. The instance becomes a regular frame with no link to the original component. All overrides are baked in.
+<GuideLegend>
 
-## Go to Main Component
+<GuideImage name="components/assets" alt="The Assets panel with Button and Switch components" />
 
-Right-click an instance and select **Go to main component**. The editor navigates to and selects the main component, switching pages if needed.
+- Click a component to place it, or drag it onto the canvas.
+- Type in the search field to find one by name.
+- The buttons beside the search switch between a grid and a list, and open [libraries](./component-libraries).
 
-## Live Sync
+</GuideLegend>
 
-When you edit a component, all its instances update automatically. Synced properties include:
+You can also right-click a component on the canvas and choose **Create instance**, or press <Keys mac="⌘ D" other="Ctrl D" /> on it.
 
-- Width and height
-- Fills, strokes, and effects
-- Opacity and corner radii
-- Layout properties (auto layout settings)
-- Clips content setting
+## Change All Instances
 
-Sync triggers automatically after node updates, moves, and resizes within a component.
+Edit the component: its size, colors, text, layout, or the layers inside it. Every instance follows, except where you changed that instance yourself.
 
-## Overrides
+To find the component an instance comes from, right-click the instance and choose **Go to main component**. OpenPencil opens its page and selects it.
 
-Instances can override specific properties without breaking the sync link. When a property is overridden on an instance, that property is skipped during sync — other properties continue to update from the main component.
+## Change One Instance
 
-### Overridable Properties
+Select an instance and change it like any other layer: edit its text, swap a color, or hide a layer inside it. These changes stay when the component changes, and everything else keeps following the component.
 
-Child-level overrides support: name, text, fontSize, fontWeight, fontFamily, plus all visual and layout properties (fills, strokes, effects, opacity, corner radii, size).
+Some things always come from the component: where each layer sits inside the instance, its rotation, and its constraints.
 
-Override keys use the format `childId:propertyName` in the instance's overrides record.
+To cut an instance loose from its component, press <Keys mac="⌥ ⌘ B" other="Ctrl Alt B" />. It becomes a plain frame that looks the same.
 
-### New Children
+## Make Variants
 
-When you add a child to a component, all existing instances gain a cloned copy automatically. Child order in instances always matches the component.
+Variants are versions of one component, such as a primary and a secondary button, or a switch that's on and off.
 
-## Hit Testing
+1. Select a component.
+2. Click **Add variant** at the top of the Design panel. The component becomes a set, with a copy below it.
+3. Change the copy, and give it a name in **Variants**.
 
-Components and instances are opaque containers — clicking on a child selects the component itself, not the child. **Double-click** to enter the component and select children inside it.
+To combine components you already have, select them and press <Keys mac="⇧ ⌘ K" other="Ctrl Shift K" />.
 
-## Visual Treatment
+A variant can have several properties, such as **Size=Small, State=Hover**. The set doesn't need every combination. When an instance asks for one the set doesn't have, it uses the top-left variant.
 
-| Element | Appearance |
-|---------|------------|
-| Component label | Purple (#9747ff) with diamond icon, always visible |
-| Instance label | Purple (#9747ff) with diamond icon, always visible |
-| Component set border | Dashed purple (6 px dash, 4 px gap, 1.5 px width) |
+## Choose a Variant in an Instance
 
-## Keyboard Shortcuts
+<GuideLegend>
 
-| Action | Mac | Windows / Linux |
-|--------|-----|-----------------|
-| Create component | ⌥ ⌘ K | Ctrl + Alt + K |
-| Create component set | ⇧ ⌘ K | Shift + Ctrl + K |
-| Detach instance | ⌥ ⌘ B | Ctrl + Alt + B |
+<GuideImage name="components/instance" alt="Component properties for an instance: Label set to Publish and Variant set to Primary" />
 
-## Tips
+Select an instance. **Component properties** at the top of the Design panel lists what you can set: pick a variant, type a label, or turn a layer on and off.
 
-- Editing text inside an instance creates an override — the text won't be overwritten when the component changes.
-- Use component sets to organize variants (e.g., Primary/Secondary/Disabled button states).
-- Double-click into a component before editing its children — single click selects the component container.
-- See [Context Menu](./context-menu) for all component-related actions.
+</GuideLegend>
+
+## Add Properties
+
+Properties are the settings an instance offers. A component set's variant properties are there already.
+
+1. Select the component.
+2. Click **+** beside **Properties** and choose a kind:
+   - **Text** sets a label's words.
+   - **Boolean** shows or hides a layer, such as an icon.
+   - **Instance swap** replaces a nested instance, such as the icon itself.
+   - **Variant** adds another set of variants.
+3. Link a layer to it. Select the layer in the component and click **Apply variable/property** next to its setting: in **Typography** for text, in **Appearance** for showing and hiding, or at the top of the panel for a nested instance.
+
+<GuideLegend>
+
+<GuideImage name="components/property" alt="The Label property open, with its name, default value, and the layer it drives" />
+
+Click a property to rename it, change its default, see the layers it drives, or delete it. Drag properties to reorder them.
+
+</GuideLegend>
+
+To show a nested instance's own properties on your component's instances, choose **+ → Nested instances** and tick it.
+
+## Add Slots
+
+A slot is a frame in a component whose content each instance fills in, such as the body of a card or the items of a list.
+
+1. Select a frame inside the component, or the layers to wrap in one.
+2. Click **Create slot** in the Design panel, or choose **Object → Create slot**.
+
+Slot settings take a description, the components it prefers, and how many items it holds; an instance outside those limits shows a warning. In an instance, add, reorder, and remove a slot's items, or reset it to the component's content.
+
+## Make a Component Work Like a Control
+
+A [behaviour](./behaviours) turns a component into a working button, switch, slider, text field, menu, select, dialog, or another control when you preview your design. Select the component or component set, click **+** beside **Behaviour**, and choose a control; [Behaviours](./behaviours) walks through the rest.
+
+## Share Components Between Files
+
+To use the same components in several files, publish them as a [component library](./component-libraries).

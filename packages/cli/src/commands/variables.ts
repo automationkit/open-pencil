@@ -1,83 +1,67 @@
 import { defineCommand } from 'citty'
 
-import { loadDocument } from '../headless'
-import { bold, fmtList, fmtSummary } from '../format'
-import type { SceneGraph, Variable } from '@open-pencil/core'
+import type { ListVariablesResult } from '@open-pencil/core/tools'
 
-function formatValue(variable: Variable, graph: SceneGraph): string {
-  const modeId = graph.getActiveModeId(variable.collectionId)
-  const raw = variable.valuesByMode[modeId]
-  if (raw === undefined) return '–'
+import { appTargetOptions } from '#cli/app/target'
+import { bold, entity, fmtList, fmtSummary } from '#cli/format'
+import { loadToolResult } from '#cli/tool-data'
 
-  if (typeof raw === 'object' && raw !== null && 'aliasId' in raw) {
-    const alias = graph.variables.get(raw.aliasId)
-    return alias ? `→ ${alias.name}` : `→ ${raw.aliasId}`
-  }
+/** Document, filters, and output shared by the commands that read variables. */
+export const variableCommandArgs = {
+  file: {
+    type: 'positional',
+    description: 'Document file path (omit to connect to running app)',
+    required: false
+  },
+  collection: { type: 'string', description: 'Filter by collection name' },
+  type: {
+    type: 'string',
+    description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN, EASING, TIMING'
+  },
+  ...appTargetOptions,
+  json: { type: 'boolean', description: 'Output as JSON' }
+} as const
 
-  if (typeof raw === 'object' && 'r' in raw) {
-    const { r, g, b } = raw as { r: number; g: number; b: number }
-    return (
-      '#' +
-      [r, g, b]
-        .map((c) =>
-          Math.round(c * 255)
-            .toString(16)
-            .padStart(2, '0')
-        )
-        .join('')
-    )
-  }
-
-  return String(raw)
+/** The `--collection` and `--type` filters as the variable tools take them. */
+export function variableFilters(args: { collection?: string; type?: string }) {
+  return { collection: args.collection, type: args.type?.toUpperCase() }
 }
 
 export default defineCommand({
-  meta: { description: 'List design variables and collections' },
-  args: {
-    file: { type: 'positional', description: '.fig file path', required: true },
-    collection: { type: 'string', description: 'Filter by collection name' },
-    type: { type: 'string', description: 'Filter by type: COLOR, FLOAT, STRING, BOOLEAN' },
-    json: { type: 'boolean', description: 'Output as JSON' }
-  },
+  meta: { name: 'variables', description: 'List design variables and collections' },
+  args: variableCommandArgs,
   async run({ args }) {
-    const graph = await loadDocument(args.file)
+    const data = await loadToolResult<ListVariablesResult>(
+      args.file,
+      'list_variables',
+      variableFilters(args),
+      args,
+      'none'
+    )
 
-    const collections = [...graph.variableCollections.values()]
-    const variables = [...graph.variables.values()]
+    if (args.json) {
+      console.log(JSON.stringify(data, null, 2))
+      return
+    }
 
-    if (variables.length === 0) {
+    if (data.count === 0) {
       console.log('No variables found.')
       return
     }
 
-    if (args.json) {
-      console.log(JSON.stringify({ collections, variables }, null, 2))
-      return
-    }
-
-    const typeFilter = args.type?.toUpperCase()
-    const collFilter = args.collection?.toLowerCase()
-
     console.log('')
 
-    for (const coll of collections) {
-      if (collFilter && !coll.name.toLowerCase().includes(collFilter)) continue
-
-      const collVars = graph
-        .getVariablesForCollection(coll.id)
-        .filter((v) => !typeFilter || v.type === typeFilter)
-
-      if (collVars.length === 0) continue
-
-      const modes = coll.modes.map((m) => m.name).join(', ')
-      console.log(bold(`  ${coll.name}`) + ` (${modes})`)
+    for (const collection of data.collections) {
+      console.log(bold(entity(collection.name, collection.modes.join(', '))))
       console.log('')
       console.log(
         fmtList(
-          collVars.map((v) => ({
-            header: v.name,
-            details: { value: formatValue(v, graph), type: v.type.toLowerCase() }
-          })),
+          data.variables
+            .filter((variable) => variable.collectionId === collection.id)
+            .map((variable) => ({
+              header: variable.name,
+              details: { value: variable.value, type: variable.type.toLowerCase() }
+            })),
           { compact: true }
         )
       )
@@ -86,8 +70,8 @@ export default defineCommand({
 
     console.log(
       fmtSummary({
-        variables: variables.length,
-        collections: collections.length
+        variables: data.count,
+        collections: data.collections.length
       })
     )
     console.log('')

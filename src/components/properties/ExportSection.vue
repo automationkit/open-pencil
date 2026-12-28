@@ -1,165 +1,197 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { tryOnScopeDispose, useObjectUrl } from '@vueuse/core'
+import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vue'
 
-import AppSelect from '@/components/AppSelect.vue'
-import { useEditorStore } from '@/stores/editor'
+import { useExport } from '@open-pencil/vue/document/export'
+import { useMessages } from '@open-pencil/vue/i18n'
+import { useRetainedActivity } from '@open-pencil/vue/lifecycle/retention'
 
-import type { ExportFormat } from '@/engine/render-image'
+import { useEditorStore } from '@/app/editor/active-store'
+import ExportScaleInput from '@/components/properties/ExportScaleInput.vue'
+import AppButton from '@/components/ui/button/AppButton.vue'
+import IconButton from '@/components/ui/button/IconButton.vue'
+import AppCollapsible from '@/components/ui/collapsible/AppCollapsible.vue'
+import PanelItemRow from '@/components/ui/panel/PanelItemRow.vue'
+import PanelSection from '@/components/ui/panel/PanelSection.vue'
+import AppSelect from '@/components/ui/select/AppSelect.vue'
+import { CHECKERBOARD_BACKGROUND } from '@/theme/paint/checkerboard'
 
-const store = useEditorStore()
+const editorStore = useEditorStore()
+const panels = useMessages('panels')
+const {
+  activeTarget,
+  activeName,
+  activeSettings,
+  targetIds,
+  mixed,
+  addSetting,
+  removeSetting,
+  updateScale,
+  updateFormat,
+  formatSupportsScale,
+  formatOptions,
+  scales,
+  clampExportScale
+} = useExport()
 
-interface ExportSetting {
-  scale: number
-  format: ExportFormat
-}
-
-const settings = ref<ExportSetting[]>([{ scale: 1, format: 'PNG' }])
-const previewUrl = ref<string | null>(null)
+const previewBlob = shallowRef<Blob | null>(null)
+const previewURL = useObjectUrl(previewBlob)
 const showPreview = ref(false)
 const exporting = ref(false)
+const retainedActivity = useRetainedActivity()
+let previewVersion = 0
 
-const SCALES = [0.5, 0.75, 1, 1.5, 2, 3, 4] as const
-const SCALE_OPTIONS = SCALES.map((s) => ({ value: s, label: s % 1 === 0 ? `${s}x` : `${s}x` }))
-const FORMATS: ExportFormat[] = ['PNG', 'JPG', 'WEBP']
-const FORMAT_OPTIONS = FORMATS.map((f) => ({ value: f, label: f }))
+function clearPreview() {
+  previewVersion++
+  previewBlob.value = null
+}
 
-const nodeName = computed(() => {
-  void store.state.sceneVersion
-  const ids = store.state.selectedIds
-  if (ids.size === 1) {
-    const id = [...ids][0]
-    return store.graph.getNode(id)?.name ?? 'Export'
-  }
-  return `${ids.size} layers`
+onDeactivated(clearPreview)
+tryOnScopeDispose(clearPreview)
+onActivated(() => {
+  void updatePreview()
 })
 
-function addSetting() {
-  const last = settings.value[settings.value.length - 1]
-  const nextScale = SCALES.find((s) => s > (last?.scale ?? 1)) ?? 2
-  settings.value.push({ scale: nextScale, format: last?.format ?? 'PNG' })
-}
-
-function removeSetting(index: number) {
-  settings.value.splice(index, 1)
-}
+const PREVIEW_WIDTH = 480
 
 async function doExport() {
   exporting.value = true
   try {
-    for (const setting of settings.value) {
-      await store.exportSelection(setting.scale, setting.format)
+    const requests = []
+    // Export exactly the rows shown in the panel (activeSettings) for every target,
+    // so a multi-selection exports what the user sees rather than each node's own
+    // (possibly hidden / divergent) settings.
+    for (const id of targetIds.value) {
+      const node = editorStore.graph.getNode(id)
+      if (!node) continue
+      const target =
+        activeTarget.value === 'page'
+          ? ({ scope: 'page', pageId: id } as const)
+          : ({ scope: 'node', nodeId: id } as const)
+      for (const setting of activeSettings.value) {
+        requests.push({ target, formatId: setting.format, options: { scale: setting.scale } })
+      }
     }
+    // A single file downloads directly; multiple files bundle into one zip.
+    await editorStore.exportTargets(requests)
   } finally {
     exporting.value = false
   }
 }
 
-const PREVIEW_WIDTH = 480
-
 async function updatePreview() {
-  if (!showPreview.value) return
-  const ids = [...store.state.selectedIds]
+  const version = ++previewVersion
+  if (retainedActivity?.value === false || !showPreview.value) {
+    previewBlob.value = null
+    return
+  }
+
+  const ids =
+    activeTarget.value === 'selection'
+      ? [...editorStore.state.selectedIds]
+      : editorStore.graph.getChildren(editorStore.state.currentPageId).map((n) => n.id)
+
   if (ids.length === 0) {
-    if (previewUrl.value) {
-      URL.revokeObjectURL(previewUrl.value)
-      previewUrl.value = null
-    }
+    previewBlob.value = null
     return
   }
 
   let maxW = 0
   for (const id of ids) {
-    const node = store.graph.getNode(id)
+    const node = editorStore.getNode(id)
     if (node) maxW = Math.max(maxW, node.width)
   }
   const scale = maxW > 0 ? Math.min(PREVIEW_WIDTH / maxW, 2) : 1
-
-  const data = await store.renderExportImage(ids, scale, 'PNG')
-  if (data) {
-    const prev = previewUrl.value
-    previewUrl.value = URL.createObjectURL(new Blob([data], { type: 'image/png' }))
-    if (prev) URL.revokeObjectURL(prev)
-  }
+  const data = await editorStore.renderExportImage(ids, scale, 'PNG')
+  if (version !== previewVersion) return
+  previewBlob.value = data ? new Blob([data], { type: 'image/png' }) : null
 }
 
 const previewKey = computed(
-  () => `${store.state.sceneVersion}:${[...store.state.selectedIds].sort().join(',')}`
+  () =>
+    `${activeTarget.value}:${editorStore.state.sceneVersion}:${editorStore.state.currentPageId}:${[
+      ...editorStore.state.selectedIds
+    ]
+      .sort()
+      .join(',')}`
 )
 
 watch(() => showPreview.value, updatePreview, { flush: 'post' })
 watch(previewKey, updatePreview, { flush: 'post' })
-
-onUnmounted(() => {
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-})
 </script>
 
 <template>
-  <div class="border-b border-border px-3 py-2">
-    <div class="flex items-center justify-between">
-      <label class="mb-1 block text-[11px] text-muted">Export</label>
-      <button
-        class="flex size-5 cursor-pointer items-center justify-center rounded border-none bg-transparent text-sm leading-none text-muted hover:bg-hover hover:text-surface"
-        @click="addSetting"
-      >
-        +
-      </button>
-    </div>
+  <PanelSection :label="panels.export" :empty="activeSettings.length === 0">
+    <template #actions>
+      <IconButton :label="panels.addExport" @click="addSetting">
+        <icon-lucide-plus class="size-3.5" />
+      </IconButton>
+    </template>
+    <p v-if="mixed" class="text-2xs text-muted">
+      {{ panels.mixed }}
+    </p>
 
-    <div v-for="(setting, i) in settings" :key="i" class="flex items-center gap-1.5 py-0.5">
-      <AppSelect
-        :model-value="setting.scale"
-        :options="SCALE_OPTIONS"
-        @update:model-value="setting.scale = Number($event)"
-      />
+    <PanelItemRow
+      v-for="(setting, index) in activeSettings"
+      :key="`${targetIds.join(',')}:${index}`"
+      data-property="exportSettings"
+      :data-index="index"
+    >
+      <div v-if="formatSupportsScale(setting.format)" class="w-24 shrink-0">
+        <ExportScaleInput
+          :model-value="setting.scale"
+          :presets="scales"
+          :clamp="clampExportScale"
+          :label="panels.exportScale"
+          data-property="export-scale"
+          @update:model-value="updateScale(index, $event)"
+        />
+      </div>
       <AppSelect
         :model-value="setting.format"
-        :options="FORMAT_OPTIONS"
-        @update:model-value="setting.format = $event as ExportFormat"
+        :options="formatOptions"
+        :label="panels.exportFormat"
+        :ui="{ trigger: 'w-auto flex-1' }"
+        data-property="export-format"
+        @update:model-value="updateFormat(index, $event)"
       />
+      <template #rail="{ removeClass }">
+        <IconButton
+          :label="panels.removeExport"
+          :class="[removeClass, 'shrink-0']"
+          @click="removeSetting(index)"
+        >
+          <icon-lucide-minus class="size-3.5" />
+        </IconButton>
+      </template>
+    </PanelItemRow>
 
-      <button
-        class="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent text-sm leading-none text-muted hover:bg-hover hover:text-surface"
-        @click="removeSetting(i)"
-      >
-        −
-      </button>
-    </div>
-
-    <button
-      v-if="settings.length > 0"
-      class="mt-1.5 w-full cursor-pointer truncate rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:cursor-default disabled:opacity-50"
+    <AppButton
+      v-if="activeSettings.length > 0"
+      color="primary"
+      variant="solid"
+      data-test-id="export-button"
+      class="mt-1.5 w-full"
       :disabled="exporting"
       @click="doExport"
     >
-      Export {{ nodeName }}
-    </button>
+      <span class="truncate">{{ panels.export }} {{ activeName }}</span>
+    </AppButton>
 
-    <button
-      v-if="settings.length > 0"
-      class="mt-1 flex w-full cursor-pointer items-center gap-1 rounded border-none bg-transparent px-0 py-1 text-[11px] text-muted hover:text-surface"
-      @click="showPreview = !showPreview"
+    <AppCollapsible
+      v-if="activeSettings.length > 0"
+      v-model:open="showPreview"
+      :label="panels.exportPreview"
+      data-test-id="export-preview-toggle"
+      class="mt-1"
+      :ui="{ trigger: 'gap-1 py-1 text-2xs text-muted hover:text-surface', icon: 'size-3' }"
     >
-      <icon-lucide-chevron-down v-if="showPreview" class="size-3" />
-      <icon-lucide-chevron-right v-else class="size-3" />
-      Preview
-    </button>
-
-    <div v-if="showPreview && previewUrl" class="mt-1 overflow-hidden rounded border border-border">
-      <img
-        :src="previewUrl"
-        class="block w-full"
-        style="
-          image-rendering: auto;
-          background: repeating-conic-gradient(#808080 0% 25%, transparent 0% 50%) 50% / 16px 16px;
-        "
-      />
-    </div>
-    <div
-      v-else-if="showPreview"
-      class="mt-1 rounded border border-border px-3 py-2 text-[11px] text-muted"
-    >
-      Rendering preview…
-    </div>
-  </div>
+      <div v-if="previewURL" class="mt-1 overflow-hidden rounded border border-border">
+        <img :src="previewURL" :class="['block w-full', CHECKERBOARD_BACKGROUND]" />
+      </div>
+      <div v-else class="mt-1 rounded border border-border px-3 py-2 text-2xs text-muted">
+        {{ panels.exportRenderingPreview }}
+      </div>
+    </AppCollapsible>
+  </PanelSection>
 </template>

@@ -1,36 +1,15 @@
 ---
-layout: home
-description: Open-source Figma alternative. Fully local, AI-native, programmable.
-
-hero:
-  name: OpenPencil
-  text: AI-Native Design Editor
-  tagline: Open-source Figma alternative. Fully local, AI-native, programmable.
-  actions:
-    - theme: brand
-      text: Try Online
-      link: https://app.openpencil.dev
-    - theme: alt
-      text: Download
-      link: https://github.com/open-pencil/open-pencil/releases/latest
-    - theme: alt
-      text: GitHub
-      link: https://github.com/open-pencil/open-pencil
-
-features:
-  - icon: 📖
-    title: Open Source
-    details: MIT license. Read and modify everything — the editor, the engine, the file codec.
-  - icon: 📂
-    title: Figma-Compatible
-    details: Opens .fig files natively. Copy/paste between apps. Kiwi codec with round-trip fidelity.
-  - icon: 🤖
-    title: AI-Native
-    details: Built-in chat with tool use. Bring your own API key — no subscription, no vendor lock-in.
-  - icon: 🖥️
-    title: No Subscription
-    details: No account, no server, no internet required. Free forever. ~5 MB desktop app.
-  - icon: ⚡
-    title: Programmable
-    details: Headless CLI for .fig inspection and export. Every operation is scriptable. JSX renderer.
+layout: page
+landing: true
+sidebar: false
+aside: false
+title: OpenPencil — Open-Source Design Editor
+description: Open-source design editor that opens Figma .fig files, runs locally, and is fully programmable by you or your AI agent.
 ---
+
+<script setup>
+import LandingPage from '#docs/theme/landing/LandingPage.vue'
+import { en } from '#docs/theme/landing/content/messages/en'
+</script>
+
+<LandingPage :messages="en" />
